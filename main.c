@@ -195,7 +195,7 @@ int main(int argc, const char **argv)
 	int err = 0;
 
 	int info = 0, dump_table = 0, any_adjust_applied = 0;
-	int power_saving = 0, max_performance = 0, enable_oc = 0x0, disable_oc = 0x0;
+	int power_saving = 0, max_performance = 0, enable_oc = 0x0, disable_oc = 0x0, read_pbo_scalar = 0;
 	//init unsigned types with max value because we treat max value as unset
 	uint32_t stapm_limit = -1, fast_limit = -1, slow_limit = -1, slow_time = -1, stapm_time = -1, tctl_temp = -1;
 	uint32_t vrm_current = -1, vrmsoc_current = -1, vrmmax_current = -1, vrmsocmax_current = -1, psi0_current = -1, psi0soc_current = -1;
@@ -203,7 +203,7 @@ int main(int argc, const char **argv)
 	uint32_t max_socclk_freq = -1, min_socclk_freq = -1, max_fclk_freq = -1, min_fclk_freq = -1, max_vcn = -1, min_vcn = -1, max_lclk = -1, min_lclk = -1;
 	uint32_t max_gfxclk_freq = -1, min_gfxclk_freq = -1, prochot_deassertion_ramp = -1, apu_skin_temp_limit = -1, dgpu_skin_temp_limit = -1, apu_slow_limit = -1;
 	uint32_t skin_temp_power_limit = -1;
-	uint32_t gfx_clk = -1, oc_clk = -1, oc_volt = -1, coall = -1, coper = -1, cogfx = -1;
+	uint32_t gfx_clk = -1, oc_clk = -1, oc_volt = -1, coall = -1, coper = -1, cogfx = -1, pbo_scalar = -1;
 
 	//create structure for parsing
 	struct argparse_option options[] = {
@@ -252,6 +252,8 @@ int main(int argc, const char **argv)
 		OPT_U32('\0', "set-coall", &coall, "All core Curve Optimiser"),
 		OPT_U32('\0', "set-coper", &coper, "Per core Curve Optimiser"),
 		OPT_U32('\0', "set-cogfx", &cogfx, "iGPU Curve Optimiser"),
+		OPT_U32('\0', "pbo-scalar", &pbo_scalar, "Strix Halo PBO scalar encoded as multiplier * 100"),
+		OPT_BOOLEAN('\0', "get-pbo-scalar", &read_pbo_scalar, "Read the active Strix Halo PBO scalar"),
 		OPT_BOOLEAN('\0', "power-saving", &power_saving, "Hidden options to improve power efficiency (is set when AC unplugged): behavior depends on CPU generation, Device and Manufacture"),
 		OPT_BOOLEAN('\0', "max-performance", &max_performance, "Hidden options to improve performance (is set when AC plugged in): behavior depends on CPU generation, Device and Manufacture"),
 		OPT_GROUP("P-State Functions"),
@@ -328,6 +330,18 @@ int main(int argc, const char **argv)
 	_do_adjust(coall);
 	_do_adjust(coper);
 	_do_adjust(cogfx);
+	_do_adjust(pbo_scalar);
+	if (read_pbo_scalar) {
+		uint32_t raw = 0;
+		int adjerr = get_pbo_scalar(ry, &raw);
+		if (!adjerr) {
+			union { uint32_t u; float f; } scalar = { .u = raw };
+			printf("PBO scalar: %.2fx (raw 0x%08x)\n", scalar.f, raw);
+		} else {
+			printf("Unable to read PBO scalar: %d\n", adjerr);
+			err = -1;
+		}
+	}
 
 	if (!err) {
 		//call show table dump before anybody did call table refresh, because we want to copy the old values first

@@ -458,6 +458,32 @@ do {                                                 \
 	return ry->table_values[(OFFSET) / 4];           \
 } while (0);
 
+EXP int CALL set_pbo_scalar(ryzen_access ry, uint32_t value) {
+	if (ry->family != FAM_STRIXHALO)
+		return ADJ_ERR_FAM_UNSUPPORTED;
+	smu_service_args_t args = {value, 0, 0, 0, 0, 0};
+	uint32_t resp = smu_service_req(ry->psmu, 0x3e, &args);
+	if (resp == REP_MSG_OK)
+		return 0;
+	if (resp == REP_MSG_UnknownCmd)
+		return ADJ_ERR_SMU_UNSUPPORTED;
+	return ADJ_ERR_SMU_REJECTED;
+}
+
+EXP int CALL get_pbo_scalar(ryzen_access ry, uint32_t *value) {
+	if (ry->family != FAM_STRIXHALO || value == NULL)
+		return ADJ_ERR_FAM_UNSUPPORTED;
+	smu_service_args_t args = {0, 0, 0, 0, 0, 0};
+	uint32_t resp = smu_service_req(ry->psmu, 0x0f, &args);
+	if (resp == REP_MSG_OK) {
+		*value = args.arg0;
+		return 0;
+	}
+	if (resp == REP_MSG_UnknownCmd)
+		return ADJ_ERR_SMU_UNSUPPORTED;
+	return ADJ_ERR_SMU_REJECTED;
+}
+
 
 EXP int CALL set_stapm_limit(ryzen_access ry, uint32_t value){
     int err = ADJ_ERR_FAM_UNSUPPORTED;
