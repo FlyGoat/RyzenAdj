@@ -1,6 +1,5 @@
 import os, sys, time
 from ctypes import *
-from shutil import copyfile
 
 lib_path = os.path.dirname(os.path.abspath(__file__))
 os.chdir(lib_path)
@@ -10,10 +9,6 @@ if sys.platform == 'win32' or sys.platform == 'cygwin':
         os.add_dll_directory(lib_path)
     except AttributeError:
         pass #not needed for old python version
-
-    winring0_driver_file_path = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), 'WinRing0x64.sys')
-    if not os.path.isfile(winring0_driver_file_path):
-        copyfile(os.path.join(lib_path, 'WinRing0x64.sys'), winring0_driver_file_path)
 
     lib = cdll.LoadLibrary('libryzenadj')
 else:

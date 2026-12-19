@@ -37,6 +37,7 @@ EXP ryzen_access CALL init_ryzenadj() {
 	ry->os_access = init_os_access_obj();
 	if(!ry->os_access){
 		printf("Unable to get os_access Obj, check permission\n");
+		free(ry);
 		return NULL;
 	}
 
@@ -81,14 +82,20 @@ EXP int get_bios_if_ver(ryzen_access ry)
 		return ry->bios_if_ver;
 
 	smu_service_args_t args = {0, 0, 0, 0, 0, 0};
-	smu_service_req(ry->mp1_smu, 0x3, &args);
+	int response = smu_service_req(ry->mp1_smu, 0x3, &args);
+	if (response != REP_MSG_OK)
+		return response == REP_MSG_TIMEOUT ? ADJ_ERR_SMU_TIMEOUT : ADJ_ERR_MEMORY_ACCESS;
 	ry->bios_if_ver = args.arg0;
 	return ry->bios_if_ver;
 }
 
 #define _return_translated_smu_error(SMU_RESP)                              \
 do {                                                                        \
-	if (SMU_RESP == REP_MSG_UnknownCmd) {                                   \
+	if (SMU_RESP == REP_MSG_TIMEOUT) {                                       \
+		return ADJ_ERR_SMU_TIMEOUT;                                          \
+	} else if (SMU_RESP == REP_MSG_IO_ERROR) {                               \
+		return ADJ_ERR_MEMORY_ACCESS;                                        \
+	} else if (SMU_RESP == REP_MSG_UnknownCmd) {                             \
 		printf("%s is unsupported\n", __func__);                            \
 		return ADJ_ERR_SMU_UNSUPPORTED;                                     \
 	} else if (SMU_RESP == REP_MSG_CmdRejectedPrereq){                      \
@@ -315,13 +322,14 @@ EXP int CALL init_table(ryzen_access ry)
 		return errorcode;
 	}
 
+#ifdef _WIN32
+	if (init_mem_obj(ry->os_access, 0) < 0) {
+#else
 	errorcode = request_table_addr(ry);
-	if(errorcode){
+	if (errorcode)
 		return errorcode;
-	}
-
-	//init memory object because it is prerequiremt to woring with physical memory address
 	if (init_mem_obj(ry->os_access, ry->table_addr) < 0) {
+#endif
 		printf("Unable to get memory access\n");
 		return ADJ_ERR_MEMORY_ACCESS;
 	}
@@ -338,12 +346,17 @@ EXP int CALL init_table(ryzen_access ry)
 	}
 #endif
 
-	//hold copy of table value in memory for our single value getters
-	ry->table_values = calloc(ry->table_size / 4, 4);
+	// Hold a copy of the table in memory for single-value getters.
+	if (!ry->table_values) {
+		ry->table_values = (float *)malloc(ry->table_size);
+		if (!ry->table_values)
+			return ADJ_ERR_MEMORY_ACCESS;
+	}
 
 	errorcode = refresh_table(ry);
-	if(errorcode)
-	{
+	if (errorcode) {
+		free(ry->table_values);
+		ry->table_values = NULL;
 		return errorcode;
 	}
 
@@ -355,7 +368,12 @@ EXP int CALL init_table(ryzen_access ry)
 		//transfer, wait, transfer; does work
 		DBG("empty table detected, try again\n");
 		Sleep(10);
-		return refresh_table(ry);
+		errorcode = refresh_table(ry);
+		if (errorcode) {
+			free(ry->table_values);
+			ry->table_values = NULL;
+			return errorcode;
+		}
 	}
 
 	return 0;
@@ -403,8 +421,14 @@ EXP int CALL refresh_table(ryzen_access ry)
 		//transfer table rejection happens even if we did correctly wait for response register change
 		//if multiple tools retry transfer table in a loop, both will get rejections, avoid this issue by checking if we need to transfer table
 		//refresh table if this is the first call (table is empty) or if the first 6 table values in memory doesn't have new values (compare result = 0)
-		if(ry->table_values[0] == 0 || compare_pm_table(ry->table_values, 6 * 4) == 0){
+		if (ry->table_values[0] == 0) {
 			errorcode = request_transfer_table(ry);
+		} else {
+			int comparison = compare_pm_table(ry->os_access, ry->table_values, 6 * 4);
+			if (comparison < 0)
+				return ADJ_ERR_MEMORY_ACCESS;
+			if (comparison == 0)
+				errorcode = request_transfer_table(ry);
 		}
 	}
 
@@ -430,6 +454,10 @@ do {                                                 \
 		err = 0;                                     \
 	} else if (resp == REP_MSG_UnknownCmd) {         \
 		err = ADJ_ERR_SMU_UNSUPPORTED;               \
+	} else if (resp == REP_MSG_TIMEOUT) {            \
+		err = ADJ_ERR_SMU_TIMEOUT;                    \
+	} else if (resp == REP_MSG_IO_ERROR) {            \
+		err = ADJ_ERR_MEMORY_ACCESS;                  \
 	} else {                                         \
 		err = ADJ_ERR_SMU_REJECTED;                  \
 	}                                                \
@@ -446,6 +474,10 @@ do {                                                 \
 		err = 0;                                     \
 	} else if (resp == REP_MSG_UnknownCmd) {         \
 		err = ADJ_ERR_SMU_UNSUPPORTED;               \
+	} else if (resp == REP_MSG_TIMEOUT) {            \
+		err = ADJ_ERR_SMU_TIMEOUT;                    \
+	} else if (resp == REP_MSG_IO_ERROR) {            \
+		err = ADJ_ERR_MEMORY_ACCESS;                  \
 	} else {                                         \
 		err = ADJ_ERR_SMU_REJECTED;                  \
 	}                                                \

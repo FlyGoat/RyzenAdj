@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL
 /* Copyright (C) 2018-2019 Jiaxun Yang <jiaxun.yang@flygoat.com> */
 /* Ryzen NB SMU Service Request Operations */
+#ifdef _WIN32
+#define SLEEP_MS(ms) Sleep(ms)
+#endif
 #include <stdlib.h>
 
 #include "ryzenadj.h"
@@ -43,61 +46,138 @@ static uint32_t c2pmsg_argX_addr(const uint32_t base, const uint32_t offt) {
 }
 
 uint32_t smu_service_req(smu_t smu, const uint32_t id, smu_service_args_t *args) {
-	uint32_t response = 0x0;
-	DBG("SMU_SERVICE REQ_ID:0x%x\n", id);
-	DBG("SMU_SERVICE REQ: arg0: 0x%x, arg1:0x%x, arg2:0x%x, arg3:0x%x, arg4: 0x%x, arg5: 0x%x\n",  \
-		args->arg0, args->arg1, args->arg2, args->arg3, args->arg4, args->arg5);
-
-	/* Clear the response */
-	smn_reg_write(smu->os_access, smu->rep, 0x0);
-	/* Pass arguments */
-	smn_reg_write(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 0), args->arg0);
-	smn_reg_write(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 1), args->arg1);
-	smn_reg_write(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 2), args->arg2);
-	smn_reg_write(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 3), args->arg3);
-	smn_reg_write(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 4), args->arg4);
-	smn_reg_write(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 5), args->arg5);
-	/* Send message ID */
-	smn_reg_write(smu->os_access, smu->msg, id);
-	/* Wait until response changed */
-	while(response == 0x0) {
-		response = smn_reg_read(smu->os_access, smu->rep);
+	uint32_t response = 0;
+	if (smu_transaction_begin(smu->os_access) != 0)
+		return REP_MSG_IO_ERROR;
+#ifdef _WIN32
+	smu->os_access->last_error = 0;
+	if (smu->request_pending) {
+		for (unsigned int poll_count = 0; poll_count < 10000; ++poll_count) {
+			response = smn_reg_read(smu->os_access, smu->rep);
+			if (smu->os_access->last_error)
+				goto io_error;
+			if (response != 0)
+				break;
+			SLEEP_MS(1);
+		}
+		if (response == 0) {
+			smu_transaction_end(smu->os_access);
+			return REP_MSG_TIMEOUT;
+		}
+		smu->request_pending = false;
+		if (response == REP_MSG_CmdRejectedBusy) {
+			smu_transaction_end(smu->os_access);
+			return response;
+		}
 	}
-	/* Read back arguments */
-	args->arg0 = smn_reg_read(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 0));
-	args->arg1 = smn_reg_read(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 1));
-	args->arg2 = smn_reg_read(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 2));
-	args->arg3 = smn_reg_read(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 3));
-	args->arg4 = smn_reg_read(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 4));
-	args->arg5 = smn_reg_read(smu->os_access, c2pmsg_argX_addr(smu->arg_base, 5));
-
-	DBG("SMU_SERVICE REP: REP: 0x%x, arg0: 0x%x, arg1:0x%x, arg2:0x%x, arg3:0x%x, arg4: 0x%x, arg5: 0x%x\n",  \
-		response, args->arg0, args->arg1, args->arg2, args->arg3, args->arg4, args->arg5);
-
+	response = smn_reg_read(smu->os_access, smu->rep);
+	if (smu->os_access->last_error)
+		goto io_error;
+	if (response == REP_MSG_CmdRejectedBusy) {
+		smu_transaction_end(smu->os_access);
+		return response;
+	}
+#endif
+	smn_reg_write(smu->os_access, smu->rep, 0);
+#ifdef _WIN32
+	if (smu->os_access->last_error)
+		goto io_error;
+#endif
+	for (unsigned int i = 0; i < 6; ++i) {
+		smn_reg_write(smu->os_access, c2pmsg_argX_addr(smu->arg_base, i),
+			((uint32_t *)args)[i]);
+#ifdef _WIN32
+		if (smu->os_access->last_error)
+			goto io_error;
+#endif
+	}
+	smn_reg_write(smu->os_access, smu->msg, id);
+#ifdef _WIN32
+	if (smu->os_access->last_error)
+		goto io_error;
+#endif
+#ifdef _WIN32
+	smu->request_pending = true;
+	for (unsigned int poll_count = 0; poll_count < 10000; ++poll_count) {
+		response = smn_reg_read(smu->os_access, smu->rep);
+		if (smu->os_access->last_error)
+			goto io_error;
+		if (response != 0)
+			break;
+		SLEEP_MS(1);
+	}
+	if (response == 0) {
+		smu_transaction_end(smu->os_access);
+		return REP_MSG_TIMEOUT;
+	}
+	smu->request_pending = false;
+#else
+	while (response == 0)
+		response = smn_reg_read(smu->os_access, smu->rep);
+#endif
+	for (unsigned int i = 0; i < 6; ++i) {
+		((uint32_t *)args)[i] = smn_reg_read(smu->os_access,
+			c2pmsg_argX_addr(smu->arg_base, i));
+#ifdef _WIN32
+		if (smu->os_access->last_error)
+			goto io_error;
+#endif
+	}
+	smu_transaction_end(smu->os_access);
 	return response;
+#ifdef _WIN32
+io_error:
+	smu_transaction_end(smu->os_access);
+	return REP_MSG_IO_ERROR;
+#endif
 }
 
-static int smu_service_test(smu_t smu)
-{
-	uint32_t response = 0x0;
-
-	/* Clear the response */
-	smn_reg_write(smu->os_access, smu->rep, 0x0);
-	/* Test message with unique argument */
+static int smu_service_test(smu_t smu) {
+	uint32_t response = 0;
+	if (smu_transaction_begin(smu->os_access) != 0)
+		return 0;
+#ifdef _WIN32
+	smu->os_access->last_error = 0;
+#endif
+	smn_reg_write(smu->os_access, smu->rep, 0);
 	smn_reg_write(smu->os_access, smu->arg_base, 0x47);
-	if(smn_reg_read(smu->os_access, smu->arg_base) != 0x47){
-		printf("PCI Bus is not writeable, check secure boot\n");
+#ifdef _WIN32
+	if (smu->os_access->last_error)
+		goto test_error;
+#endif
+#ifdef _WIN32
+	if (smn_reg_read(smu->os_access, smu->arg_base) != 0x47)
+		goto test_error;
+#else
+	if (smn_reg_read(smu->os_access, smu->arg_base) != 0x47) {
+		smu_transaction_end(smu->os_access);
 		return 0;
 	}
-
-	/* Send message ID */
+#endif
 	smn_reg_write(smu->os_access, smu->msg, SMU_TEST_MSG);
-	/* Wait until response changed */
-	while(response == 0x0) {
+#ifdef _WIN32
+	if (smu->os_access->last_error)
+		goto test_error;
+#endif
+#ifdef _WIN32
+	for (unsigned int i = 0; i < 10000 && response == 0; ++i) {
 		response = smn_reg_read(smu->os_access, smu->rep);
+		if (smu->os_access->last_error)
+			goto test_error;
+		if (response == 0)
+			SLEEP_MS(1);
 	}
-
+#else
+	while (response == 0)
+		response = smn_reg_read(smu->os_access, smu->rep);
+#endif
+	smu_transaction_end(smu->os_access);
 	return response == REP_MSG_OK;
+#ifdef _WIN32
+test_error:
+	smu_transaction_end(smu->os_access);
+	return 0;
+#endif
 }
 
 smu_t get_smu(os_access_obj_t *obj, const int smu_type) {

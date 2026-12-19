@@ -10,7 +10,7 @@ cd /D "%~dp0"
 choice /C YN /M "Do you want to install Service based on directory %~dp0? It can not be changed after installation."
 if %ERRORLEVEL% NEQ 1 exit /B 1
 
-for %%f in (RyzenAdjServiceTask.xml.template readjustService.ps1 libryzenadj.dll WinRing0x64.dll WinRing0x64.sys inpoutx64.dll) do (
+for %%f in (RyzenAdjServiceTask.xml.template readjustService.ps1 libryzenadj.dll RyzenSMU.bin) do (
    if not exist %%f echo %%f is missing && goto failed
 )
 

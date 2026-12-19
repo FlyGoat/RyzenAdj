@@ -82,13 +82,24 @@ int copy_pm_table(const os_access_obj_t *obj, void *buffer, const size_t size) {
 	return copy_pm_table_mem(obj, buffer, size);
 }
 
-int compare_pm_table(const void *buffer, const size_t size) {
+int compare_pm_table(const os_access_obj_t *obj, const void *buffer, const size_t size) {
+	int result;
+	(void)obj;
 	if (is_smu)
 		return compare_pm_table_kmod(buffer, size);
 
-	return compare_pm_table_mem(buffer, size);
+	result = compare_pm_table_mem(buffer, size);
+	return result < 0 ? -1 : result == 0 ? 0 : 1;
 }
 
 bool is_using_smu_driver() {
 	return is_smu;
+}
+int smu_transaction_begin(os_access_obj_t *obj) {
+	(void)obj;
+	return 0;
+}
+
+void smu_transaction_end(os_access_obj_t *obj) {
+	(void)obj;
 }

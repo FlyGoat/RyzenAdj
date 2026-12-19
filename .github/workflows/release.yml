@@ -143,7 +143,13 @@ jobs:
         mkdir release
         copy build/ryzenadj.exe release/
         copy build/libryzenadj.dll release/
-        copy win32/* release/
+        copy build/RyzenSMU.bin release/
+        copy COPYING.PawnIO.Modules release/
+        copy win32/installServiceTask.bat release/
+        copy win32/uninstallServiceTask.bat release/
+        copy win32/readjustService.ps1 release/
+        copy win32/demo.bat release/
+        copy win32/RyzenAdjServiceTask.xml.template release/
         copy examples/* release/
 
     - name: Package
@@ -154,8 +160,7 @@ jobs:
         Compress-Archive -Path release/* -DestinationPath "dist/ryzenadj-win64.zip"
 
         New-Item -ItemType Directory -Force -Path lib-release
-        Copy-Item build/libryzenadj.dll, build/libryzenadj.lib, lib/ryzenadj.h -Destination lib-release
-        Copy-Item win32/inpoutx64.dll, win32/WinRing0x64.dll, win32/WinRing0x64.sys -Destination lib-release
+        Copy-Item build/libryzenadj.dll, build/libryzenadj.lib, lib/ryzenadj.h, build/RyzenSMU.bin, COPYING.PawnIO.Modules -Destination lib-release
         Compress-Archive -Path lib-release/* -DestinationPath "dist/libryzenadj-win64.zip"
 
     - uses: actions/upload-artifact@v4

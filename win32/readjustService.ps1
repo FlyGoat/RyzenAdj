@@ -137,7 +137,6 @@ $apiHeader = @'
 [DllImport("libryzenadj.dll")] public static extern float get_dgpu_skin_temp_limit(IntPtr ry);
 [DllImport("libryzenadj.dll")] public static extern float get_dgpu_skin_temp_value(IntPtr ry);
 
-[DllImport("kernel32.dll")] public static extern uint GetModuleFileName(IntPtr hModule, [Out]StringBuilder lpFilename, [In]int nSize);
 [DllImport("kernel32.dll")] public static extern Boolean GetSystemPowerStatus(out SystemPowerStatus sps);
 public struct SystemPowerStatus {
   public Byte ACLineStatus;
@@ -146,12 +145,6 @@ public struct SystemPowerStatus {
   public Byte Reserved1;
   public Int32 BatteryLifeTime;
   public Int32 BatteryFullLifeTime;
-}
-
-public static String getExpectedWinRing0DriverFilepath(){
-    StringBuilder fileName = new StringBuilder(255);
-    GetModuleFileName(IntPtr.Zero, fileName, fileName.Capacity);
-    return Path.GetDirectoryName(fileName.ToString()) + "\\WinRing0x64.sys";
 }
 
 public static String getDllImportErrors(){
@@ -183,9 +176,6 @@ if($dllImportErrors -or $Error){
     showErrorMsg "Problem with using libryzenadj.dll$NL$NL$($Error -join $NL)"
     exit 1
 }
-
-$winring0DriverFilepath = [ryzen.adj]::getExpectedWinRing0DriverFilepath()
-if(!(Test-Path $winring0DriverFilepath)) { Copy-Item -Path $pathToRyzenAdjDlls\WinRing0x64.sys -Destination $winring0DriverFilepath }
 
 $ry = [ryzen.adj]::init_ryzenadj()
 if($ry -eq 0){

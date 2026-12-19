@@ -203,8 +203,13 @@ sudo cp -v build/ryzenadj /usr/local/bin/
 It can be built by Visual Studio + MSVC automatically, or Clang + Nmake in command line.
 However, as for now, MingW-gcc can't be used to compile for some reason.
 
-Required dll is included in ./win32 of source tree. Please put the dll
-library and sys driver in the same folder with ryzenadj.exe.
+Windows builds use PawnIO to access the AMD SMU. Install PawnIO from its official
+installer before running RyzenAdj; PawnIOLib is installed by PawnIO setup and is
+loaded dynamically. Keep `RyzenSMU.bin` beside `ryzenadj.exe` (or beside
+`libryzenadj.dll` when using the library). The release packages include this
+signed module. It is the RyzenSMU module from PawnIO.Modules 0.2.12 and is
+licensed under LGPL-2.1-or-later; see `COPYING.PawnIO.Modules`. PawnIO is
+available at https://github.com/namazso/PawnIO.
 
 We don't recommend you to build by yourself on Windows since the environment configuration
 is very complicated. If you would like to use ryzenadj functions in your program, see libryzenadj.
