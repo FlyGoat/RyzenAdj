@@ -2259,9 +2259,10 @@ EXP float CALL get_stapm_time(ryzen_access ry)
 	case 0x004C0009:
 		_read_float_value(0x918);
 	case 0x005D0008: // Strix Point - calculated from slow time (0x9C0 - 0x4), always 1?
-	case 0x005D0009:
 	case 0x005D000B:
 		_read_float_value(0x9BC);
+	case 0x005D0009: // Strix Point - 0x9BC is the lowest EPP of all cores here, everything after it is 4 bytes later than in 0x005D0008
+		_read_float_value(0x9C0);
 	case 0x00650005: // Krackan Point, might be incorrect
 		_read_float_value(0x90C);
 	default:
@@ -2307,9 +2308,10 @@ EXP float CALL get_slow_time(ryzen_access ry) {
 	case 0x004C0009:
 		_read_float_value(0x91C);
 	case 0x005D0008: // Strix Point - tested, defaults to 5 (low-power/balanced) or 15 (performance), max 30
-	case 0x005D0009:
 	case 0x005D000B:
 		_read_float_value(0x9C0);
+	case 0x005D0009: // Strix Point - tested
+		_read_float_value(0x9C4);
 	case 0x00650005: // Krackan Point, might be incorrect
 		_read_float_value(0x910);
 	default:
@@ -2350,9 +2352,11 @@ EXP float CALL get_core_power(ryzen_access ry, uint32_t core) {
 			baseOffset = 0x320;
 			break;
 		case 0x005D0008: // Strix Point - manufacturer-disabled cores are 0W (12 cores in total)
-		case 0x005D0009:
 	case 0x005D000B:
 			baseOffset = 0x9D8;
+			break;
+		case 0x005D0009: // Strix Point - tested
+			baseOffset = 0x9DC;
 			break;
 		case 0x0064020c: // Strix Halo
 			baseOffset = 0xB90;
@@ -2393,9 +2397,11 @@ EXP float CALL get_core_volt(ryzen_access ry, uint32_t core) {
 			baseOffset = 0x340;
 			break;
 		case 0x005D0008: // Strix Point - manufacturer-disabled cores are 0V
-		case 0x005D0009:
 	case 0x005D000B:
 			baseOffset = 0xA08;
+			break;
+		case 0x005D0009: // Strix Point - tested
+			baseOffset = 0xA0C;
 			break;
 		case 0x0064020c: // Strix Halo
 			baseOffset = 0xBD0;
@@ -2436,9 +2442,11 @@ EXP float CALL get_core_temp(ryzen_access ry, uint32_t core) {
 			baseOffset = 0x360;
 			break;
 		case 0x005D0008: // Strix Point - manufacturer-disabled cores also have temp collected
-		case 0x005D0009:
 	case 0x005D000B:
 			baseOffset = 0xA38;
+			break;
+		case 0x005D0009: // Strix Point - tested
+			baseOffset = 0xA3C;
 			break;
 		case 0x0064020c: // Strix Halo
 			baseOffset = 0xC10;
@@ -2479,9 +2487,11 @@ EXP float CALL get_core_clk(ryzen_access ry, uint32_t core) {
 			baseOffset = 0x3c0;
 			break;
 		case 0x005D0008: // Strix Point - manufacturer-disabled cores are 0GHz
-		case 0x005D0009:
 	case 0x005D000B:
 			baseOffset = 0xA68;
+			break;
+		case 0x005D0009: // Strix Point - tested
+			baseOffset = 0xA6C;
 			break;
 		case 0x0064020c:
 			baseOffset = 0xc50;
